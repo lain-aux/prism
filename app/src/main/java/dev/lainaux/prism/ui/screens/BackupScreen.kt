@@ -77,7 +77,7 @@ fun BackupScreen(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "Backup",
-                    style = MaterialTheme.typography.titleMediumLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     color = colors.content,
                 )
                 Text(
@@ -212,7 +212,7 @@ fun BackupScreen(
                         if (state.password.isEmpty()) {
                             Text(
                                 "Archive password",
-                                style = MaterialTheme.typography.body,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.tertiaryContent,
                             )
                         }
@@ -220,7 +220,7 @@ fun BackupScreen(
                             value = state.password,
                             onValueChange = { state.password = it },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.body.copy(color = colors.content),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.content),
                             cursorBrush = SolidColor(colors.accent),
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
