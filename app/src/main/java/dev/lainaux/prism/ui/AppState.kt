@@ -21,6 +21,7 @@ import dev.lainaux.prism.core.RestoreNeedsConfirmationException
 import dev.lainaux.prism.core.RestoreRefusedException
 import dev.lainaux.prism.core.ProvenanceReader
 import dev.lainaux.prism.core.Root
+import dev.lainaux.prism.core.RootState
 import dev.lainaux.prism.core.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +44,13 @@ class AppState(private val context: Context) {
         private set
     var partitions by mutableStateOf<List<Partition>>(emptyList())
         private set
-    var rootAvailable by mutableStateOf(false)
+    var rootState by mutableStateOf(RootState.Unknown)
         private set
+    var rootBusy by mutableStateOf(false)
+        private set
+
+    /** The partitions, the device summary and the backup button all need this. */
+    val rootAvailable: Boolean get() = rootState == RootState.Granted
     var loading by mutableStateOf(true)
         private set
     var loadError by mutableStateOf<String?>(null)
@@ -75,14 +81,14 @@ class AppState(private val context: Context) {
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val info = DeviceProbe.read()
-                val root = Root.isAvailable()
-                val parts = if (root) PartitionRepo.list() else emptyList()
+                val root = detectRoot()
+                val parts = if (root == RootState.Granted) PartitionRepo.list() else emptyList()
                 Triple(info, root, parts)
             }
         }
         result.onSuccess { (info, root, parts) ->
             device = info
-            rootAvailable = root
+            rootState = root
             partitions = parts
             if (selected.isEmpty() && parts.isNotEmpty()) {
                 selectProfile(Profiles.builtIn.first())
@@ -94,6 +100,63 @@ class AppState(private val context: Context) {
         loading = false
     }
 
+
+    /**
+     * The state at launch. This never runs the root prompt: if the app has
+     * already asked and been refused, the user gets the refused state and the
+     * one button that asks again. A grant made in the manager while the app was
+     * closed is picked up by that probe, not by prompting on its own.
+     */
+    private fun detectRoot(): RootState {
+        if (Root.suBinary() == null) return RootState.Missing
+        return when {
+            settings.rootGranted -> Root.probe()
+            settings.rootAsked -> RootState.Denied
+            else -> RootState.Unknown
+        }
+    }
+
+    /** The one deliberate request: this is what puts the manager's prompt up. */
+    suspend fun requestRoot() {
+        if (rootBusy) return
+        rootBusy = true
+        val state = withContext(Dispatchers.IO) {
+            settings.rootAsked = true
+            val probed = Root.probe()
+            settings.rootGranted = probed == RootState.Granted
+            probed
+        }
+        rootState = state
+        rootBusy = false
+        if (state == RootState.Granted) loadPartitionsAfterGrant()
+    }
+
+    /** Re-check without treating it as a new request, for "I allowed it". */
+    suspend fun recheckRoot() {
+        if (rootBusy) return
+        rootBusy = true
+        val state = withContext(Dispatchers.IO) {
+            val probed = Root.probe()
+            settings.rootGranted = probed == RootState.Granted
+            probed
+        }
+        rootState = state
+        rootBusy = false
+        if (state == RootState.Granted) loadPartitionsAfterGrant()
+    }
+
+    /**
+     * A grant has to land in the screen the user is looking at: the device
+     * summary, the partition list and the backup button fill in without a
+     * restart, which is what tells them the grant worked.
+     */
+    private suspend fun loadPartitionsAfterGrant() {
+        val parts = withContext(Dispatchers.IO) { runCatching { PartitionRepo.list() }.getOrDefault(emptyList()) }
+        partitions = parts
+        if (selected.isEmpty() && parts.isNotEmpty()) {
+            selectProfile(Profiles.builtIn.first())
+        }
+    }
 
     /**
      * Debug-only dataset so the interface can be rendered on a device or an
@@ -109,7 +172,7 @@ class AppState(private val context: Context) {
             slotSuffix = "_a",
             abi = "arm64-v8a",
         )
-        rootAvailable = true
+        rootState = RootState.Granted
         partitions = demoPartitions
         loading = false
         loadError = null

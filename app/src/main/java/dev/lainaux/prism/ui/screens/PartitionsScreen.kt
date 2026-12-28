@@ -44,6 +44,15 @@ fun PartitionsScreen(state: AppState, contentPadding: PaddingValues) {
     }
 
     GlasmioListPage(contentPadding = contentPadding) {
+        if (!state.rootAvailable) {
+            item {
+                Spacer(Modifier.height(8.dp))
+                RootGate(state)
+            }
+            item { Spacer(Modifier.height(120.dp)) }
+            return@GlasmioListPage
+        }
+
         item {
             GlasmioSearchBar(
                 query = query,

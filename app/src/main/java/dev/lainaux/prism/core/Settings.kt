@@ -34,6 +34,16 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_LOCATION_LABEL, "App storage").orEmpty()
         set(value) = prefs.edit().putString(KEY_LOCATION_LABEL, value).apply()
 
+    /** Whether the app has ever put the root manager's prompt on screen. */
+    var rootAsked: Boolean
+        get() = prefs.getBoolean(KEY_ROOT_ASKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ROOT_ASKED, value).apply()
+
+    /** Whether the last probe got a root shell. */
+    var rootGranted: Boolean
+        get() = prefs.getBoolean(KEY_ROOT_GRANTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ROOT_GRANTED, value).apply()
+
     var verifyAfterBackup: Boolean
         get() = prefs.getBoolean(KEY_VERIFY, true)
         set(value) = prefs.edit().putBoolean(KEY_VERIFY, value).apply()
@@ -81,6 +91,8 @@ class Settings(context: Context) {
         private const val KEY_LOCATION_LABEL = "location_label"
         private const val KEY_VERIFY = "verify"
         private const val KEY_KEEP_AWAKE = "keep_awake"
+        private const val KEY_ROOT_ASKED = "root_asked"
+        private const val KEY_ROOT_GRANTED = "root_granted"
     }
 }
 

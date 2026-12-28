@@ -29,6 +29,7 @@ import dev.lainaux.prism.core.BackupState
 import dev.lainaux.prism.core.Compression
 import dev.lainaux.prism.core.Format
 import dev.lainaux.prism.core.Profiles
+import dev.lainaux.prism.core.RootState
 import dev.lainaux.prism.ui.AppState
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.systemGray5
@@ -55,6 +56,14 @@ fun BackupScreen(
     val running = backupState is BackupState.Running
 
     GlasmioListPage(contentPadding = contentPadding) {
+        if (!state.rootAvailable) {
+            item {
+                Spacer(Modifier.height(8.dp))
+                RootGate(state)
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+
         item { SectionTitle("This device") }
         item {
             GlasmioGroupedList(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -69,7 +78,12 @@ fun BackupScreen(
                 )
                 GlasmioListRow(
                     title = "Partitions",
-                    subtitle = if (state.rootAvailable) "Root granted" else "Root not granted",
+                    subtitle = when (state.rootState) {
+                        RootState.Granted -> "Root granted"
+                        RootState.Denied -> "Root refused"
+                        RootState.Missing -> "No root manager"
+                        RootState.Unknown -> "Root not requested"
+                    },
                     detail = "${state.selectedPartitions.size} selected - ${Format.bytes(state.selectedBytes)}",
                     onClick = onOpenPartitions,
                 )
