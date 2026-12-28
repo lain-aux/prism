@@ -70,19 +70,20 @@ jobs:
             adb shell dumpsys window | grep -m1 mCurrentFocus || true
             adb logcat -d > logcat.txt || true
             mkdir -p shots
-            adb exec-out screencap -p > shots/01-backup.png || true
+            timeout 60 adb exec-out screencap -p > shots/01-backup.png || true
             adb shell input tap 135 770 || true
             sleep 10
-            adb exec-out screencap -p > shots/02-partitions.png || true
+            timeout 60 adb exec-out screencap -p > shots/02-partitions.png || true
             adb shell input tap 225 770 || true
             sleep 10
-            adb exec-out screencap -p > shots/03-archives.png || true
+            timeout 60 adb exec-out screencap -p > shots/03-archives.png || true
             adb shell input tap 315 770 || true
             sleep 10
-            adb exec-out screencap -p > shots/04-settings.png || true
+            timeout 60 adb exec-out screencap -p > shots/04-settings.png || true
             ls -la shots
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: prism-screenshots
           path: |
