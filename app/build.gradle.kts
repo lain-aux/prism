@@ -54,11 +54,12 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
-            // The icons AAR ships the whole SF Symbols catalog (~72 MB). The app
-            // carries its own subset at the same paths, so the AAR's copies lose.
-            pickFirsts += "assets/glasmio/sfcompose/**"
         }
     }
+}
+
+configurations.configureEach {
+    exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons")
 }
 
 dependencies {
@@ -68,7 +69,14 @@ dependencies {
 
     implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
     implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7")
-    implementation("io.github.neoruaa.glasmio:glasmio-icons:0.1.7")
+
+    // glasmio-icons ships the entire public SF Symbols catalog as ~72 MB of
+    // packed assets, because a Maven consumer cannot tell the kit which names
+    // it uses. CI strips those assets from the AAR and the app carries its own
+    // subset (scripts/subset_sfcompose.py) instead.
+    implementation(files("libs/glasmio-icons-0.1.7.aar"))
+    implementation("io.github.nevodev:sfcompose:0.1.2")
+    implementation("androidx.compose.material:material-icons-extended")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

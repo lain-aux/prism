@@ -34,6 +34,18 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
+      - name: Icons AAR without the full symbol catalog
+        run: |
+          set -eux
+          mkdir -p app/libs
+          curl -sSLo /tmp/icons.aar \
+            https://repo1.maven.org/maven2/io/github/neoruaa/glasmio/glasmio-icons/0.1.7/glasmio-icons-0.1.7.aar
+          rm -rf /tmp/ic && mkdir -p /tmp/ic
+          (cd /tmp/ic && unzip -q /tmp/icons.aar && rm -rf assets/glasmio/sfcompose)
+          (cd /tmp/ic && zip -qr /tmp/stripped.aar .)
+          cp /tmp/stripped.aar app/libs/glasmio-icons-0.1.7.aar
+          unzip -l app/libs/glasmio-icons-0.1.7.aar | tail -3
+
       - name: Assemble
         run: gradle --no-daemon assembleDebug assembleRelease
 
