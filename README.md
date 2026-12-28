@@ -28,11 +28,12 @@ Captured from the debug build on an API 34 emulator with the demo dataset, becau
 
 ## Design
 
-The interface is liquid glass, built on [Kyant Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) (`io.github.kyant0:backdrop`). The library draws the screen behind an element back into that element through a blur and a lens, so the glass refracts what is actually underneath rather than faking a blur over a static colour. Prism supplies the shapes, the tints, the highlights and the layout; the refraction is the library's.
+The interface is liquid glass, built on [Glasmio](https://github.com/NEORUAA/Glasmio) (`io.github.neoruaa.glasmio`). Prism supplies no glass of its own: the top bar, the bottom navigation, the grouped lists, the switches, the segmented controls and the search field are the kit's own components, and the backdrop is the kit's host with a dark sampled colour and no wallpaper, so the material comes from the kit rather than from an image.
 
+The archive password lives in Settings. It is stored as an AES-GCM key in the Android keystore, and "Ask every time" prompts before each backup instead. Backups can be written to a folder you pick with the system picker; the archive is copied there when a run finishes.
 Reading Apple's Human Interface Guidelines shaped the decisions more than any one component:
 
-- **One accent, everything else is material.** Colour is a state signal (selection, progress, danger), not decoration. The background is a dark gradient with three soft glows, because glass needs something worth refracting.
+- **One accent, everything else is material.** Colour is a state signal (selection, progress, danger), not decoration. The background is a single dark colour; the material comes from the kit's own glass surfaces and their elevation, not from a wallpaper.
 - **A floating tab bar.** A capsule that sits above the content with the safe area respected, four destinations, the selected one carrying a translucent lens and a label. The bar is a sibling of the content, never a cut-out in it.
 - **Large titles that belong to the screen.** Each screen opens with a 42 pt title and one line of context, and the content scrolls under it.
 - **Depth, not borders.** Grouping comes from glass surfaces with generous corner radii, not from outlines or dividers. Hairlines only separate rows inside a single surface.
@@ -73,7 +74,7 @@ CI builds a debug APK on every push and uploads it as an artifact. A release APK
 
 ## Credits
 
-- Glass: [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass), Apache-2.0.
+- Glass: [NEORUAA/Glasmio](https://github.com/NEORUAA/Glasmio), Apache-2.0.
 - Design reference: Apple Human Interface Guidelines, Materials, Tab bars, Layout, Typography.
 
 ## Licence
