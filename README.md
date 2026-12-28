@@ -5,6 +5,15 @@ Partition backups for Android, on glass.
 Prism writes a device partition to an image, or a set of partitions to one archive, without a PC and without a custom recovery. It needs root, because reading `/dev/block/by-name/*` needs root. Everything else, the compression, the encryption, the checksums, happens in the app.
 
 
+## Screens
+
+Captured from the debug build on an API 34 emulator with the demo dataset, because an emulator has no root:
+
+| | |
+|---|---|
+| ![Backup](docs/01-backup.png) | ![Partitions](docs/02-partitions.png) |
+| ![Archives](docs/03-archives.png) | ![Settings](docs/04-settings.png) |
+
 ## What it does
 
 - **Quick profiles.** IMEI and identity (NVRAM, NV data, persist, modem stashes), boot chain, modem firmware, system (`super`), or everything. A profile is a list of partition names, so it works on any vendor and any slot, and partitions the device does not have are skipped.
