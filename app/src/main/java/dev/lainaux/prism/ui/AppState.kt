@@ -1,0 +1,232 @@
+package dev.lainaux.prism.ui
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Environment
+import android.provider.MediaStore
+import dev.lainaux.prism.core.ArchiveIO
+import dev.lainaux.prism.core.BackupRecord
+import dev.lainaux.prism.core.BackupRequest
+import dev.lainaux.prism.core.BackupService
+import dev.lainaux.prism.core.BackupStore
+import dev.lainaux.prism.core.Compression
+import dev.lainaux.prism.core.DeviceInfo
+import dev.lainaux.prism.core.DeviceProbe
+import dev.lainaux.prism.core.Partition
+import dev.lainaux.prism.core.PartitionRepo
+import dev.lainaux.prism.core.Profiles
+import dev.lainaux.prism.core.Root
+import dev.lainaux.prism.core.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class AppState(private val context: Context) {
+
+    val settings = Settings(context)
+    val store = BackupStore(context)
+
+    var device by mutableStateOf<DeviceInfo?>(null)
+        private set
+    var partitions by mutableStateOf<List<Partition>>(emptyList())
+        private set
+    var rootAvailable by mutableStateOf(false)
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var loadError by mutableStateOf<String?>(null)
+        private set
+
+    var selected by mutableStateOf<Set<String>>(emptySet())
+    var profileTitle by mutableStateOf("Custom")
+    var compression by mutableStateOf(settings.compression)
+    var encrypt by mutableStateOf(settings.encryptByDefault)
+    var password by mutableStateOf("")
+    var records by mutableStateOf(store.all())
+        private set
+    var notice by mutableStateOf<String?>(null)
+    var busyMessage by mutableStateOf<String?>(null)
+
+    val selectedPartitions: List<Partition>
+        get() = partitions.filter { it.name in selected }
+
+    val selectedBytes: Long
+        get() = selectedPartitions.sumOf { it.sizeBytes }
+
+    suspend fun load() {
+        loading = true
+        loadError = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val info = DeviceProbe.read()
+                val root = Root.isAvailable()
+                val parts = if (root) PartitionRepo.list() else emptyList()
+                Triple(info, root, parts)
+            }
+        }
+        result.onSuccess { (info, root, parts) ->
+            device = info
+            rootAvailable = root
+            partitions = parts
+            if (selected.isEmpty() && parts.isNotEmpty()) {
+                selectProfile(Profiles.builtIn.first())
+            }
+        }.onFailure {
+            loadError = it.message ?: "Could not read the device"
+        }
+        records = store.all()
+        loading = false
+    }
+
+    fun refreshRecords() {
+        records = store.all()
+    }
+
+    fun selectProfile(profile: dev.lainaux.prism.core.BackupProfile) {
+        val resolved = Profiles.resolve(profile, partitions)
+        selected = resolved.map { it.name }.toSet()
+        profileTitle = profile.title
+    }
+
+    fun toggle(name: String) {
+        selected = if (name in selected) selected - name else selected + name
+        profileTitle = "Custom"
+    }
+
+    fun setAll(value: Boolean) {
+        selected = if (value) partitions.map { it.name }.toSet() else emptySet()
+        profileTitle = "Custom"
+    }
+
+    fun startBackup() {
+        val parts = selectedPartitions
+        if (parts.isEmpty()) return
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val codename = device?.codename?.ifBlank { "device" } ?: "device"
+        val request = BackupRequest(
+            partitions = parts,
+            compression = compression,
+            password = if (encrypt && password.isNotBlank()) password else null,
+            profileTitle = profileTitle,
+            outputDir = settings.outputDir(context),
+            fileName = "prism_${codename}_$stamp.prism",
+        )
+        BackupService.start(context, request)
+        notice = "Backup started"
+    }
+
+    fun deleteRecord(record: BackupRecord) {
+        runCatching { record.file.delete() }
+        store.delete(record.id)
+        refreshRecords()
+        notice = "Deleted ${record.fileName}"
+    }
+
+    suspend fun verify(record: BackupRecord, password: String?): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            busyMessage = "Verifying ${record.fileName}"
+            try {
+                val summary = ArchiveIO.inspect(record.file)
+                val expected = summary.footer?.entries?.associate { it.name to it.sha256 }.orEmpty()
+                if (expected.isEmpty()) throw IOException("This archive has no footer, so it was never completed")
+                val stream = ArchiveIO.rawStream(record.file, password?.toCharArray())
+                var checked = 0
+                stream.use { input ->
+                    val buffer = ByteArray(1 shl 20)
+                    for (entry in summary.header.entries) {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var remaining = entry.rawSize
+                        while (remaining > 0L) {
+                            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            if (read <= 0) throw IOException("Archive ended early at ${entry.name}")
+                            digest.update(buffer, 0, read)
+                            remaining -= read.toLong()
+                        }
+                        val actual = ArchiveIO.sha256Hex(digest.digest())
+                        if (expected[entry.name] != null && expected[entry.name] != actual) {
+                            throw IOException("Checksum mismatch on ${entry.name}")
+                        }
+                        checked++
+                    }
+                }
+                store.save(record.copy(verified = true))
+                refreshRecords()
+                checked
+            } finally {
+                busyMessage = null
+            }
+        }
+    }
+
+    suspend fun restore(record: BackupRecord, password: String?, names: Set<String>?): Result<Int> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                busyMessage = "Restoring ${record.fileName}"
+                try {
+                    val summary = ArchiveIO.inspect(record.file)
+                    val stream = ArchiveIO.rawStream(record.file, password?.toCharArray())
+                    var written = 0
+                    stream.use { input ->
+                        val buffer = ByteArray(1 shl 20)
+                        for (entry in summary.header.entries) {
+                            val wanted = names == null || entry.name in names
+                            val process = if (wanted) {
+                                Root.stream("dd of=/dev/block/by-name/${entry.name} bs=1M 2>/dev/null")
+                            } else {
+                                null
+                            }
+                            val sink = process?.outputStream
+                            var remaining = entry.rawSize
+                            while (remaining > 0L) {
+                                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                if (read <= 0) throw IOException("Archive ended early at ${entry.name}")
+                                if (sink != null) sink.write(buffer, 0, read)
+                                remaining -= read.toLong()
+                            }
+                            if (sink != null) {
+                                sink.flush()
+                                sink.close()
+                                val code = process.waitFor()
+                                if (code != 0) throw IOException("Writing ${entry.name} failed (exit $code)")
+                                written++
+                            }
+                        }
+                    }
+                    written
+                } finally {
+                    busyMessage = null
+                }
+            }
+        }
+
+    suspend fun exportToDownloads(record: BackupRecord): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, record.fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Prism")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create the download")
+            resolver.openOutputStream(uri)?.use { out ->
+                record.file.inputStream().use { input -> input.copyTo(out, 1 shl 20) }
+            } ?: throw IOException("Could not open the download")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            "Download/Prism/${record.fileName}"
+        }
+    }
+
+    fun archiveFor(record: BackupRecord): File = record.file
+}

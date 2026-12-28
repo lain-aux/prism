@@ -1,9 +1,11 @@
 package dev.lainaux.prism.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,16 +15,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -32,132 +36,186 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.lainaux.prism.ui.glass.GlassBar
+import dev.lainaux.prism.core.BackupBus
+import dev.lainaux.prism.ui.glass.FloatingNavBar
 import dev.lainaux.prism.ui.glass.GlassCard
+import dev.lainaux.prism.ui.glass.NavEntry
+import dev.lainaux.prism.ui.glass.glass
+import dev.lainaux.prism.ui.screens.ArchivesScreen
+import dev.lainaux.prism.ui.screens.BackupScreen
+import dev.lainaux.prism.ui.screens.PartitionsScreen
+import dev.lainaux.prism.ui.screens.SettingsScreen
 import dev.lainaux.prism.ui.theme.PrismColors
+import kotlinx.coroutines.delay
 
-private data class NavItem(val label: String, val icon: ImageVector)
-
-private val navItems = listOf(
-    NavItem("Backup", Icons.Filled.Storage),
-    NavItem("Partitions", Icons.Filled.Memory),
-    NavItem("Archives", Icons.Filled.Archive),
-    NavItem("Settings", Icons.Filled.Settings),
+private val navEntries = listOf(
+    NavEntry("Backup", Icons.Filled.Storage),
+    NavEntry("Partitions", Icons.Filled.Memory),
+    NavEntry("Archives", Icons.Filled.Archive),
+    NavEntry("Settings", Icons.Filled.Settings),
 )
 
 @Composable
 fun PrismRoot() {
+    val context = LocalContext.current
+    val state = remember { AppState(context) }
+    LaunchedEffect(Unit) { state.load() }
+    val backupState by BackupBus.state.collectAsState()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
     val backdrop = rememberLayerBackdrop {
         drawRect(PrismColors.Ink)
         drawContent()
     }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(3600)
+            state.notice = null
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
+                .layerBackdrop(backdrop),
         ) {
             PrismBackground()
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp)
-            ) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = navItems[tab].label,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = PrismColors.TextPrimary,
+            when (tab) {
+                0 -> BackupScreen(
+                    state = state,
+                    backdrop = backdrop,
+                    backupState = backupState,
+                    onOpenPartitions = { tab = 1 },
+                    onOpenArchives = { tab = 2 },
                 )
-                Spacer(Modifier.height(24.dp))
-                GlassCard(backdrop = backdrop, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Prism",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = PrismColors.TextPrimary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Partition backups, on glass.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PrismColors.TextSecondary,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
+                1 -> PartitionsScreen(state = state, backdrop = backdrop)
+                2 -> ArchivesScreen(state = state, backdrop = backdrop)
+                else -> SettingsScreen(state = state, backdrop = backdrop)
             }
         }
 
-        Box(
-            Modifier
+        FloatingNavBar(
+            backdrop = backdrop,
+            entries = navEntries,
+            selected = tab,
+            onSelect = { tab = it },
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        )
+
+        AnimatedVisibility(
+            visible = state.notice != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 6.dp, start = 24.dp, end = 24.dp),
         ) {
-            GlassBar(backdrop = backdrop) {
-                navItems.forEachIndexed { index, item ->
-                    NavButton(
-                        item = item,
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        modifier = Modifier.weight(1f),
+            Row(
+                Modifier
+                    .glass(
+                        backdrop = backdrop,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+                        tint = Color(0xE614161D),
+                        blurRadius = 16.dp,
+                        refraction = 12.dp,
+                        lensAmount = 18.dp,
                     )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.notice.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PrismColors.TextPrimary,
+                )
+            }
+        }
+
+        val busy = state.busyMessage
+        if (busy != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassCard(backdrop = backdrop, modifier = Modifier.padding(40.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            color = PrismColors.Accent,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = busy,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PrismColors.TextPrimary,
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NavButton(
-    item: NavItem,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = item.label,
-            tint = if (selected) PrismColors.Accent else PrismColors.TextTertiary,
-            modifier = Modifier.size(24.dp),
-        )
     }
 }
 
 @Composable
 private fun PrismBackground() {
-    val base = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF07080C),
-            Color(0xFF0A0E1A),
-            Color(0xFF07080C),
-        )
-    )
-    val glowA = remember {
-        Brush.radialGradient(
-            colors = listOf(Color(0x556C8CFF), Color(0x00000000)),
-        )
-    }
     Box(
         Modifier
             .fillMaxSize()
-            .background(base)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF05060A),
+                        Color(0xFF0A0F1E),
+                        Color(0xFF05060A),
+                    ),
+                ),
+            ),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(glowA)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x446C8CFF), Color(0x00000000)),
+                        center = androidx.compose.ui.geometry.Offset(180f, 220f),
+                        radius = 900f,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x33FF7AB6), Color(0x00000000)),
+                        center = androidx.compose.ui.geometry.Offset(900f, 1400f),
+                        radius = 1000f,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x2A48E0C0), Color(0x00000000)),
+                        center = androidx.compose.ui.geometry.Offset(120f, 1900f),
+                        radius = 800f,
+                    ),
+                ),
         )
     }
 }
