@@ -26,6 +26,12 @@ Captured from the debug build on an API 34 emulator with the demo dataset, becau
 - **Save a copy.** Puts the archive in `Download/Prism` through MediaStore so other apps and your PC can reach it.
 - **Runs in a service.** A foreground service with a wake lock, so a long `super` or `userdata` read survives the screen going off, with progress and a cancel action in the notification.
 
+## Size
+
+The release build is 5.4 MB. Two things get it there. R8 with resource shrinking collapses eight dex files of debug bytecode into one of about 3.4 MB. And the app does not ship the whole SF Symbols catalog: the published Glasmio icons AAR carries 7,151 names, Prism uses 68, so CI strips the catalog out of the AAR and the app carries its own pack under `app/src/main/assets/glasmio`. Regenerate that pack with `scripts/subset_sfcompose.py` whenever a new symbol is referenced; a blank icon means a missing name.
+
+`scripts/apk-report.sh` prints an APK's compressed size split by content, and CI runs it on both builds.
+
 ## Design
 
 The interface is liquid glass, built on [Glasmio](https://github.com/NEORUAA/Glasmio) (`io.github.neoruaa.glasmio`). Prism supplies no glass of its own: the top bar, the bottom navigation, the grouped lists, the switches, the segmented controls and the search field are the kit's own components, and the backdrop is the kit's host with a dark sampled colour and no wallpaper, so the material comes from the kit rather than from an image.
