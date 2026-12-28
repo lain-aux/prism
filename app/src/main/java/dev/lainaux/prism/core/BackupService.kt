@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 sealed interface BackupState {
     data object Idle : BackupState
     data class Running(val progress: BackupProgress, val fileName: String) : BackupState
-    data class Finished(val record: BackupRecord) : BackupState
+    data class Finished(val record: BackupRecord, val destination: String? = null) : BackupState
     data class Failed(val message: String) : BackupState
     data object Cancelled : BackupState
 }
@@ -108,11 +108,22 @@ class BackupService : Service() {
                     isCancelled = { BackupBus.cancelRequested },
                 )
                 val settings = Settings(this@BackupService)
-                val copiedTo = settings.copyToChosenLocation(this@BackupService, record.file)
-                BackupStore(this@BackupService).save(
-                    if (copiedTo != null) record.copy(path = record.path) else record,
-                )
-                BackupBus.publish(BackupState.Finished(record))
+                val copy = settings.copyToChosenLocation(this@BackupService, record.file)
+                // The record is kept even when the copy fails: the backup itself
+                // exists, in app storage, and the message says where.
+                BackupStore(this@BackupService).save(record)
+                when (copy) {
+                    is CopyResult.Copied -> BackupBus.publish(
+                        BackupState.Finished(record, copy.displayPath),
+                    )
+                    CopyResult.NoDestination -> BackupBus.publish(BackupState.Finished(record))
+                    is CopyResult.Failed -> BackupBus.publish(
+                        BackupState.Failed(
+                            "The backup was written to app storage (${record.fileName}) but copying it " +
+                                "to the chosen folder failed: ${copy.message}",
+                        ),
+                    )
+                }
             } catch (_: CancelledException) {
                 BackupBus.publish(BackupState.Cancelled)
             } catch (t: Throwable) {

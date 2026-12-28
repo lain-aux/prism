@@ -1,6 +1,10 @@
 package dev.lainaux.prism.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
@@ -65,17 +69,19 @@ fun PrismRoot(demo: Boolean = false) {
             sampledColor = PrismBackground,
             overlayContent = {
                 val current = PrismTab.entries[tab]
-                GlasmioScaffold(
-                    topBar = {
+                // The header is in the layout, not in the scaffold's top slot.
+                // The slot measured the bar but handed the content a top padding
+                // of zero, so the first row of every screen drew under the
+                // title. A column cannot overlap: the bar takes its own space,
+                // including the system's top inset, and the page gets the rest.
+                Column(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+                        ),
+                    ) {
                         GlasmioTopBar(
                             title = current.label,
-                            // The window is edge to edge, so the bar carries the
-                            // system's own top inset: the status bar, or the
-                            // display cutout when that is deeper. Never a fixed
-                            // height, so a phone without a cutout is unaffected.
-                            modifier = Modifier.windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
-                            ),
                             subtitle = when (current) {
                                 PrismTab.Backup -> state.device?.let { "${it.manufacturer} ${it.model}" }
                                 PrismTab.Partitions -> "${state.selectedPartitions.size} of ${state.partitions.size} selected"
@@ -84,7 +90,9 @@ fun PrismRoot(demo: Boolean = false) {
                                 PrismTab.Settings -> null
                             },
                         )
-                    },
+                    }
+                    GlasmioScaffold(
+                    modifier = Modifier.weight(1f),
                     bottomBar = {
                         GlasmioNavigationBar(
                             items = PrismTab.entries.map { GlasmioTabItem(it.ordinal, it.label, it.symbol) },
@@ -121,6 +129,7 @@ fun PrismRoot(demo: Boolean = false) {
                         PrismTab.Import -> ImportScreen(state = state, contentPadding = padding)
                         PrismTab.Settings -> SettingsScreen(state = state, contentPadding = padding)
                     }
+                }
                 }
             },
         )

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
+import java.io.IOException
 
 class Settings(context: Context) {
 
@@ -63,30 +64,97 @@ class Settings(context: Context) {
     }
 
     /**
-     * Copies a finished archive into the folder the user picked. The engine
-     * writes to app storage first, so a long read never depends on a document
-     * provider staying alive; the copy is the last step.
+     * Copies a finished backup into the folder the user picked.
+     *
+     * A bundle is one file. An image set is a directory with several files, so
+     * it becomes a directory document with one child per image, each written and
+     * checked. If any part fails, everything this call created is removed, so a
+     * failed copy never leaves an empty document that looks like a backup.
      */
-    fun copyToChosenLocation(context: Context, file: File): String? {
-        val tree = locationUri ?: return null
+    fun copyToChosenLocation(context: Context, file: File): CopyResult {
+        val tree = locationUri ?: return CopyResult.NoDestination
+        val resolver = context.contentResolver
+        val treeUri = Uri.parse(tree)
+        var createdRoot: Uri? = null
+        val createdChildren = ArrayList<Uri>()
         return try {
-            val treeUri = Uri.parse(tree)
-            val resolver = context.contentResolver
             val documentId = DocumentsContract.getTreeDocumentId(treeUri)
             val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-            val target = DocumentsContract.createDocument(
-                resolver,
-                parent,
-                "application/octet-stream",
-                file.name,
-            ) ?: return null
-            resolver.openOutputStream(target)?.use { output ->
-                file.inputStream().use { input -> input.copyTo(output, 1 shl 20) }
-            } ?: return null
-            locationLabel
+
+            if (file.isDirectory) {
+                val directory = DocumentsContract.createDocument(
+                    resolver,
+                    parent,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    file.name,
+                ) ?: throw IOException("The folder could not be created in ${locationLabel}")
+                createdRoot = directory
+                val children = file.listFiles()?.sortedBy { it.name }.orEmpty()
+                require(children.isNotEmpty()) { "There is nothing to copy" }
+                children.forEach { child ->
+                    val target = DocumentsContract.createDocument(
+                        resolver,
+                        directory,
+                        mimeFor(child.name),
+                        child.name,
+                    ) ?: throw IOException("${child.name} could not be created")
+                    createdChildren.add(target)
+                    var copied = 0L
+                    resolver.openOutputStream(target)?.use { output ->
+                        child.inputStream().buffered(1 shl 20).use { input ->
+                            val buffer = ByteArray(1 shl 20)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                copied += read
+                            }
+                        }
+                    } ?: throw IOException("${child.name} could not be written")
+                    if (copied != child.length()) {
+                        throw IOException("${child.name} was written short ($copied of ${child.length()} bytes)")
+                    }
+                }
+                CopyResult.Copied("${locationLabel}/${file.name}")
+            } else {
+                val target = DocumentsContract.createDocument(
+                    resolver,
+                    parent,
+                    mimeFor(file.name),
+                    file.name,
+                ) ?: throw IOException("The file could not be created in ${locationLabel}")
+                createdRoot = target
+                var copied = 0L
+                resolver.openOutputStream(target)?.use { output ->
+                    file.inputStream().buffered(1 shl 20).use { input ->
+                        val buffer = ByteArray(1 shl 20)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            copied += read
+                        }
+                    }
+                } ?: throw IOException("The file could not be written")
+                if (copied != file.length()) {
+                    throw IOException("${file.name} was written short ($copied of ${file.length()} bytes)")
+                }
+                CopyResult.Copied("${locationLabel}/${file.name}")
+            }
         } catch (t: Throwable) {
-            null
+            createdChildren.forEach { child -> runCatching { DocumentsContract.deleteDocument(resolver, child) } }
+            createdRoot?.let { root -> runCatching { DocumentsContract.deleteDocument(resolver, root) } }
+            CopyResult.Failed(t.message ?: "The copy to ${locationLabel} failed")
         }
+    }
+
+    private fun mimeFor(name: String): String = when {
+        name.endsWith(".img") -> "application/octet-stream"
+        name.endsWith(".json") -> "application/json"
+        name.endsWith(".xz") -> "application/x-xz"
+        name.endsWith(".zip") -> "application/zip"
+        name.endsWith(".sh") -> "text/x-shellscript"
+        else -> "application/octet-stream"
     }
 
     companion object {
@@ -108,4 +176,10 @@ object AppInfo {
     } catch (_: Throwable) {
         "0"
     }
+}
+
+sealed interface CopyResult {
+    data class Copied(val displayPath: String) : CopyResult
+    data class Failed(val message: String) : CopyResult
+    data object NoDestination : CopyResult
 }

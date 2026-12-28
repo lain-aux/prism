@@ -262,7 +262,13 @@ fun BackupScreen(
                 Spacer(Modifier.height(14.dp))
                 StatusRow(
                     title = "Backup complete",
-                    detail = "${backupState.record.fileName} - ${Format.bytes(backupState.record.sizeBytes)}",
+                    detail = buildString {
+                        append(backupState.record.fileName)
+                        append(" - ")
+                        append(Format.bytes(backupState.record.sizeBytes))
+                        append("\n")
+                        append(backupState.destination ?: "Kept in app storage")
+                    },
                     good = true,
                 )
             }
