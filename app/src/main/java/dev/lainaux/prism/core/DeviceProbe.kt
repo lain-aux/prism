@@ -12,7 +12,16 @@ data class DeviceInfo(
     val abi: String,
 )
 
+data class Fingerprints(val build: String, val vendor: String, val model: String, val device: String)
+
 object DeviceProbe {
+
+    fun fingerprint(): Fingerprints = Fingerprints(
+        build = prop("ro.build.fingerprint"),
+        vendor = prop("ro.vendor.build.fingerprint"),
+        model = prop("ro.product.model"),
+        device = prop("ro.product.device"),
+    )
 
     fun read(): DeviceInfo {
         val manufacturer = prop("ro.product.manufacturer").ifBlank { Build.MANUFACTURER.orEmpty() }

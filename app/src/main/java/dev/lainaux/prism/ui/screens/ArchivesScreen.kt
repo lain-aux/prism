@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import dev.lainaux.prism.core.BackupRecord
 import dev.lainaux.prism.core.Format
+import dev.lainaux.prism.core.RestoreCheck
 import dev.lainaux.prism.ui.AppState
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.systemGray5
@@ -50,6 +51,8 @@ fun ArchivesScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
+    var restoreTarget by remember { mutableStateOf<BackupRecord?>(null) }
+    var restoreCheck by remember { mutableStateOf<RestoreCheck?>(null) }
 
     Column(
         Modifier
@@ -117,6 +120,27 @@ fun ArchivesScreen(state: AppState) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     GlasmioButton(
                                         onClick = {
+                                            scope.launch {
+                                                val check = state.preflight(record)
+                                                restoreTarget = record
+                                                restoreCheck = check
+                                                if (!check.blocked && check.warnings.isEmpty()) {
+                                                    state.restore(record, password.ifBlank { null }, null, force = true)
+                                                        .onSuccess { state.notice = "Wrote ${it} partitions back" }
+                                                        .onFailure { state.notice = "Restore failed: ${it.message}" }
+                                                    restoreCheck = null
+                                                    restoreTarget = null
+                                                    state.refreshRecords()
+                                                }
+                                            }
+                                        },
+                                        size = GlasmioButtonSize.Small,
+                                        destructive = true,
+                                    ) {
+                                        Text("Restore", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    GlasmioButton(
+                                        onClick = {
                                             val secret = password.ifBlank { null }
                                             scope.launch {
                                                 state.verify(record, secret)
@@ -170,6 +194,76 @@ fun ArchivesScreen(state: AppState) {
                                         destructive = true,
                                     ) {
                                         Text("Delete", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                                val check = restoreCheck
+                                if (check != null && restoreTarget?.id == record.id) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                (if (check.blocked) colors.destructive else Color(0xFFFF9F0A)).copy(alpha = 0.18f),
+                                                RoundedCornerShape(12.dp),
+                                            )
+                                            .padding(12.dp),
+                                    ) {
+                                        Column {
+                                            Text(
+                                                if (check.blocked) "Restore refused" else "This is not the same device state",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (check.blocked) colors.destructive else Color(0xFFFF9F0A),
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            (check.refusals + check.warnings).forEach { line ->
+                                                Text(
+                                                    line,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = colors.content,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                            }
+                                            if (check.blocked) {
+                                                Text(
+                                                    "Nothing was written. Restore this partition from recovery, where it is not mounted.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.secondaryContent,
+                                                )
+                                                Spacer(Modifier.height(8.dp))
+                                                GlasmioButton(
+                                                    onClick = { restoreCheck = null; restoreTarget = null },
+                                                    size = GlasmioButtonSize.Small,
+                                                ) {
+                                                    Text("Close", style = MaterialTheme.typography.bodyMedium)
+                                                }
+                                            } else {
+                                                Spacer(Modifier.height(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    GlasmioButton(
+                                                        onClick = {
+                                                            scope.launch {
+                                                                state.restore(record, password.ifBlank { null }, null, force = true)
+                                                                    .onSuccess { state.notice = "Wrote ${it} partitions back" }
+                                                                    .onFailure { state.notice = "Restore failed: ${it.message}" }
+                                                                restoreCheck = null
+                                                                restoreTarget = null
+                                                                state.refreshRecords()
+                                                            }
+                                                        },
+                                                        size = GlasmioButtonSize.Small,
+                                                        destructive = true,
+                                                    ) {
+                                                        Text("Restore anyway", style = MaterialTheme.typography.bodyMedium)
+                                                    }
+                                                    GlasmioButton(
+                                                        onClick = { restoreCheck = null; restoreTarget = null },
+                                                        size = GlasmioButtonSize.Small,
+                                                    ) {
+                                                        Text("Cancel", style = MaterialTheme.typography.bodyMedium)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))

@@ -15,6 +15,11 @@ import dev.lainaux.prism.core.DeviceProbe
 import dev.lainaux.prism.core.Partition
 import dev.lainaux.prism.core.PartitionRepo
 import dev.lainaux.prism.core.Profiles
+import dev.lainaux.prism.core.RestoreCheck
+import dev.lainaux.prism.core.RestoreGuard
+import dev.lainaux.prism.core.RestoreNeedsConfirmationException
+import dev.lainaux.prism.core.RestoreRefusedException
+import dev.lainaux.prism.core.ProvenanceReader
 import dev.lainaux.prism.core.Root
 import dev.lainaux.prism.core.Settings
 import androidx.compose.runtime.getValue
@@ -214,12 +219,34 @@ class AppState(private val context: Context) {
         }
     }
 
-    suspend fun restore(record: BackupRecord, password: String?, names: Set<String>?): Result<Int> =
+    /** What would stop or warn a restore of this archive, before anything is written. */
+    suspend fun preflight(record: BackupRecord): RestoreCheck = withContext(Dispatchers.IO) {
+        runCatching {
+            val summary = ArchiveIO.inspect(record.file)
+            RestoreGuard.check(summary.header, ProvenanceReader.current(partitions), partitions)
+        }.getOrElse { RestoreCheck(listOf(it.message ?: "This archive cannot be read"), emptyList()) }
+    }
+
+    suspend fun restore(
+        record: BackupRecord,
+        password: String?,
+        names: Set<String>?,
+        force: Boolean = false,
+    ): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
                 busyMessage = "Restoring ${record.fileName}"
                 try {
                     val summary = ArchiveIO.inspect(record.file)
+                    val check = RestoreGuard.check(
+                        summary.header,
+                        ProvenanceReader.current(partitions),
+                        partitions,
+                    )
+                    if (check.blocked) throw RestoreRefusedException(check.refusals)
+                    if (check.warnings.isNotEmpty() && !force) {
+                        throw RestoreNeedsConfirmationException(check.warnings)
+                    }
                     val stream = ArchiveIO.rawStream(record.file, password?.toCharArray())
                     var written = 0
                     stream.use { input ->

@@ -69,6 +69,8 @@ data class ArchiveHeader(
     val salt: String,
     val nonce: String,
     val entries: List<ArchiveEntry>,
+    val firmware: String = "",
+    val tableHash: String = "",
 )
 
 data class ArchiveFooter(
@@ -264,6 +266,8 @@ object ArchiveIO {
             },
         )
         put("compression", header.compression)
+        put("firmware", header.firmware)
+        put("tableHash", header.tableHash)
         if (header.encrypted) {
             put(
                 "encryption",
@@ -324,6 +328,8 @@ object ArchiveIO {
             salt = encryption?.optString("salt").orEmpty(),
             nonce = encryption?.optString("nonce").orEmpty(),
             entries = entries,
+            firmware = json.optString("firmware"),
+            tableHash = json.optString("tableHash"),
         )
     }
 

@@ -47,6 +47,7 @@ class BackupEngine(private val appVersion: String) {
     ): BackupRecord {
         require(request.partitions.isNotEmpty()) { "No partitions selected" }
         val device = DeviceProbe.read()
+        val provenance = ProvenanceReader.current(request.partitions)
         val total = request.partitions.sumOf { it.sizeBytes }
         val encrypted = !request.password.isNullOrEmpty()
         val header = ArchiveHeader(
@@ -63,6 +64,8 @@ class BackupEngine(private val appVersion: String) {
             salt = ArchiveIO.encode(ArchiveIO.newSalt()),
             nonce = ArchiveIO.encode(ArchiveIO.newNonce()),
             entries = request.partitions.map { ArchiveEntry(it.name, it.device, it.sizeBytes) },
+            firmware = provenance.fingerprint,
+            tableHash = provenance.tableHash,
         )
 
         request.outputDir.mkdirs()
