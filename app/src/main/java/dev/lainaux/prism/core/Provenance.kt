@@ -50,9 +50,9 @@ object ProvenanceReader {
  * filesystem before the write finishes, and no dialog can undo that, so these
  * writes are refused rather than confirmed.
  */
-object MountGuard {
+data class MountLine(val source: String, val mountPoint: String, val fsType: String)
 
-    private data class MountLine(val source: String, val mountPoint: String, val fsType: String)
+object MountGuard {
 
     fun mounts(): List<MountLine> = try {
         File("/proc/mounts").readLines().mapNotNull { line ->
