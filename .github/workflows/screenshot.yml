@@ -60,10 +60,13 @@ jobs:
             adb shell settings put global animator_duration_scale 0 || true
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant dev.lainaux.prism android.permission.POST_NOTIFICATIONS || true
-            adb shell am start -W -n dev.lainaux.prism/.MainActivity --ez demo true
+            adb logcat -c || true
+            adb shell am start -W -n dev.lainaux.prism/.MainActivity --ez demo true || true
             sleep 20
-            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
-            sleep 2
+            adb shell pidof dev.lainaux.prism || echo "NOT RUNNING"
+            adb logcat -d > logcat.txt || true
+            adb shell am start -n dev.lainaux.prism/.MainActivity --ez demo true || true
+            sleep 10
             mkdir -p shots
             adb exec-out screencap -p > shots/01-backup.png
             adb shell input tap 405 2310
@@ -75,10 +78,14 @@ jobs:
             adb shell input tap 945 2310
             sleep 5
             adb exec-out screencap -p > shots/04-settings.png
+            adb logcat -d -t 500 > logcat-tail.txt || true
             ls -la shots
 
       - uses: actions/upload-artifact@v4
         with:
           name: prism-screenshots
-          path: shots/*.png
-          if-no-files-found: error
+          path: |
+            shots/*.png
+            logcat.txt
+            logcat-tail.txt
+          if-no-files-found: warn
