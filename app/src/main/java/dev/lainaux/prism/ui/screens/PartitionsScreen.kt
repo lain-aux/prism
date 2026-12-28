@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
@@ -35,7 +37,11 @@ import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 
 @Composable
-fun PartitionsScreen(state: AppState, contentPadding: PaddingValues) {
+fun PartitionsScreen(
+    state: AppState,
+    contentPadding: PaddingValues,
+    onBackup: () -> Unit = {},
+) {
     val colors = LocalGlassColors.current
     var query by remember { mutableStateOf(TextFieldValue("")) }
     var active by remember { mutableStateOf(false) }
@@ -43,13 +49,23 @@ fun PartitionsScreen(state: AppState, contentPadding: PaddingValues) {
         query.text.isBlank() || partition.name.contains(query.text, ignoreCase = true)
     }
 
-    GlasmioListPage(contentPadding = contentPadding) {
+    // The floating action sits above the navigation bar and needs its own
+    // height reserved in the list, so the last row is never behind it.
+    val barHeight = contentPadding.calculateBottomPadding()
+    val fabReserve = 96.dp
+    val listPadding = PaddingValues(
+        top = contentPadding.calculateTopPadding(),
+        bottom = barHeight + fabReserve,
+    )
+
+    Box(Modifier.fillMaxSize()) {
+    GlasmioListPage(contentPadding = listPadding) {
         if (!state.rootAvailable) {
             item {
                 Spacer(Modifier.height(8.dp))
                 RootGate(state)
             }
-            item { Spacer(Modifier.height(120.dp)) }
+            item { Spacer(Modifier.height(24.dp)) }
             return@GlasmioListPage
         }
 
@@ -127,6 +143,25 @@ fun PartitionsScreen(state: AppState, contentPadding: PaddingValues) {
             }
         }
 
-        item { Spacer(Modifier.height(120.dp)) }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+
+        if (state.rootAvailable) {
+            val count = state.selectedPartitions.size
+            GlasmioButton(
+                onClick = onBackup,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = barHeight + 16.dp)
+                    .fillMaxWidth(0.62f),
+                enabled = count > 0,
+                emphasis = GlassEmphasis.Prominent,
+            ) {
+                Text(
+                    if (count == 0) "Select partitions" else "Back up $count - ${Format.bytes(state.selectedBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
     }
 }

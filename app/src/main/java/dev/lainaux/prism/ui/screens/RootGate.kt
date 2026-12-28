@@ -77,9 +77,9 @@ fun RootGate(state: AppState, modifier: Modifier = Modifier) {
             },
             modifier = Modifier.fillMaxWidth(),
             emphasis = GlassEmphasis.Prominent,
-            loading = state.rootBusy,
+            enabled = !state.rootBusy,
         ) {
-            Text(action, style = MaterialTheme.typography.bodyMedium)
+            Text(if (state.rootBusy) "Asking..." else action, style = MaterialTheme.typography.bodyMedium)
         }
         if (current == RootState.Denied) {
             Spacer(Modifier.height(8.dp))

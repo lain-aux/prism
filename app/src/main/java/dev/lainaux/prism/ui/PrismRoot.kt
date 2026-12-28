@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import dev.lainaux.prism.ui.screens.ArchivesScreen
 import dev.lainaux.prism.ui.screens.BackupScreen
 import dev.lainaux.prism.ui.screens.PartitionsScreen
 import dev.lainaux.prism.ui.screens.SettingsScreen
+import kotlinx.coroutines.launch
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.icons.SfSymbol
@@ -53,6 +55,7 @@ fun PrismRoot(demo: Boolean = false) {
     val backupState by BackupBus.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val compact = remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
 
     GlasmioTheme(isDark = true) {
         GlasmioBackdropHost(
@@ -103,7 +106,14 @@ fun PrismRoot(demo: Boolean = false) {
                             onOpenPartitions = { tab = 1 },
                             onOpenSettings = { tab = 3 },
                         )
-                        PrismTab.Partitions -> PartitionsScreen(state = state, contentPadding = padding)
+                        PrismTab.Partitions -> PartitionsScreen(
+                            state = state,
+                            contentPadding = padding,
+                            onBackup = {
+                                tab = 0
+                                if (!state.askEveryTime) scope.launch { state.startBackup() }
+                            },
+                        )
                         PrismTab.Archives -> ArchivesScreen(state = state, contentPadding = padding)
                         PrismTab.Settings -> SettingsScreen(state = state, contentPadding = padding)
                     }
