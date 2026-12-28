@@ -1,8 +1,12 @@
 package dev.lainaux.prism.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +64,13 @@ fun PrismRoot(demo: Boolean = false) {
                     topBar = {
                         GlasmioTopBar(
                             title = current.label,
+                            // The window is edge to edge, so the bar carries the
+                            // system's own top inset: the status bar, or the
+                            // display cutout when that is deeper. Never a fixed
+                            // height, so a phone without a cutout is unaffected.
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+                            ),
                             subtitle = when (current) {
                                 PrismTab.Backup -> state.device?.let { "${it.manufacturer} ${it.model}" }
                                 PrismTab.Partitions -> "${state.selectedPartitions.size} of ${state.partitions.size} selected"
@@ -76,8 +87,10 @@ fun PrismRoot(demo: Boolean = false) {
                             onExpand = { },
                             compactProgress = compact,
                             compactSize = 60.dp,
+                            // Same rule at the bottom: the floating bar clears the
+                            // gesture handle by the system's inset, not by a guess.
                             modifier = Modifier
-                                .navigationBarsPadding()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     },
