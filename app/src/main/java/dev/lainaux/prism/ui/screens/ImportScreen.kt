@@ -51,8 +51,6 @@ fun ImportScreen(state: AppState, contentPadding: PaddingValues) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
-    var pendingFile by remember { mutableStateOf<Pair<android.net.Uri, String?>>(null) }
-    var pendingFolder by remember { mutableStateOf<android.net.Uri?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -66,7 +64,6 @@ fun ImportScreen(state: AppState, contentPadding: PaddingValues) {
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        pendingFolder = uri
         scope.launch { state.openImportFolder(uri) }
     }
 
@@ -253,4 +250,14 @@ private fun WarningPanel(title: String, lines: List<String>, color: Color) {
             )
         }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = LocalGlassColors.current.tertiaryContent,
+        modifier = Modifier.padding(start = 32.dp, top = 18.dp, bottom = 6.dp),
+    )
 }
