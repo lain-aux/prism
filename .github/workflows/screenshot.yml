@@ -61,29 +61,23 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant dev.lainaux.prism android.permission.POST_NOTIFICATIONS || true
             adb logcat -c || true
-            adb shell am start -W -n dev.lainaux.prism/.MainActivity --ez demo true || true
-            for i in $(seq 1 18); do
-              sleep 5
-              focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
-              echo "wait $i: $focus"
-              case "$focus" in
-                *lainaux.prism*) break ;;
-              esac
-            done
-            sleep 15
-            adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true
+            adb shell am start -n dev.lainaux.prism/.MainActivity --ez demo true || true
+            sleep 45
+            adb shell dumpsys window | grep -m1 mCurrentFocus || true
+            sleep 30
+            adb shell dumpsys window | grep -m1 mCurrentFocus || true
             adb logcat -d > logcat.txt || true
             mkdir -p shots
-            adb exec-out screencap -p > shots/01-backup.png
-            adb shell input tap 405 2310
-            sleep 6
-            adb exec-out screencap -p > shots/02-partitions.png
-            adb shell input tap 675 2310
-            sleep 6
-            adb exec-out screencap -p > shots/03-archives.png
-            adb shell input tap 945 2310
-            sleep 6
-            adb exec-out screencap -p > shots/04-settings.png
+            adb exec-out screencap -p > shots/01-backup.png || true
+            adb shell input tap 405 2310 || true
+            sleep 8
+            adb exec-out screencap -p > shots/02-partitions.png || true
+            adb shell input tap 675 2310 || true
+            sleep 8
+            adb exec-out screencap -p > shots/03-archives.png || true
+            adb shell input tap 945 2310 || true
+            sleep 8
+            adb exec-out screencap -p > shots/04-settings.png || true
             ls -la shots
 
       - uses: actions/upload-artifact@v4
