@@ -86,7 +86,7 @@ class BackupService : Service() {
             return START_NOT_STICKY
         }
         BackupBus.cancelRequested = false
-        startForeground(NOTIFICATION_ID, notification("Preparing", 0, 0, 0L))
+        startForeground(NOTIFICATION_ID, notification("Preparing", 0L, 0L, 0f))
         acquireWakeLock()
 
         job = scope.launch {
