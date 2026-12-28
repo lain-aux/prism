@@ -54,6 +54,9 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // The icons AAR ships the whole SF Symbols catalog (~72 MB). The app
+            // carries its own subset at the same paths, so the AAR's copies lose.
+            pickFirsts += "assets/glasmio/sfcompose/**"
         }
     }
 }
