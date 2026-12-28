@@ -86,18 +86,19 @@ fun PrismRoot(demo: Boolean = false) {
                 .layerBackdrop(backdrop),
         ) {
             PrismBackground()
-            when (tab) {
-                0 -> BackupScreen(
-                    state = state,
-                    backdrop = backdrop,
-                    backupState = backupState,
-                    onOpenPartitions = { tab = 1 },
-                    onOpenArchives = { tab = 2 },
-                )
-                1 -> PartitionsScreen(state = state, backdrop = backdrop)
-                2 -> ArchivesScreen(state = state, backdrop = backdrop)
-                else -> SettingsScreen(state = state, backdrop = backdrop)
-            }
+        }
+
+        when (tab) {
+            0 -> BackupScreen(
+                state = state,
+                backdrop = backdrop,
+                backupState = backupState,
+                onOpenPartitions = { tab = 1 },
+                onOpenArchives = { tab = 2 },
+            )
+            1 -> PartitionsScreen(state = state, backdrop = backdrop)
+            2 -> ArchivesScreen(state = state, backdrop = backdrop)
+            else -> SettingsScreen(state = state, backdrop = backdrop)
         }
 
         FloatingNavBar(
