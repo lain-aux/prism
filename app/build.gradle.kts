@@ -39,6 +39,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7")
     implementation("io.github.neoruaa.glasmio:glasmio-icons:0.1.7")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

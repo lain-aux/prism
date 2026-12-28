@@ -107,7 +107,11 @@ class BackupService : Service() {
                     },
                     isCancelled = { BackupBus.cancelRequested },
                 )
-                BackupStore(this@BackupService).save(record)
+                val settings = Settings(this@BackupService)
+                val copiedTo = settings.copyToChosenLocation(this@BackupService, record.file)
+                BackupStore(this@BackupService).save(
+                    if (copiedTo != null) record.copy(path = record.path) else record,
+                )
                 BackupBus.publish(BackupState.Finished(record))
             } catch (_: CancelledException) {
                 BackupBus.publish(BackupState.Cancelled)

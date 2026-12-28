@@ -53,8 +53,11 @@ class AppState(private val context: Context) {
     var selected by mutableStateOf<Set<String>>(emptySet())
     var profileTitle by mutableStateOf("Custom")
     var compression by mutableStateOf(settings.compression)
-    var encrypt by mutableStateOf(settings.encryptByDefault)
-    var password by mutableStateOf("")
+    var passwordDraft by mutableStateOf(settings.password)
+    var locationLabel by mutableStateOf(settings.locationLabel)
+
+    val encryptionEnabled: Boolean get() = settings.hasPassword
+    val askEveryTime: Boolean get() = settings.askPasswordEveryTime
     var records by mutableStateOf(store.all())
         private set
     var notice by mutableStateOf<String?>(null)
@@ -159,7 +162,19 @@ class AppState(private val context: Context) {
         profileTitle = "Custom"
     }
 
-    fun startBackup() {
+    fun savePassword(value: String) {
+        settings.password = value
+        passwordDraft = value
+        if (value.isBlank()) settings.askPasswordEveryTime = false
+    }
+
+    fun setLocation(uri: String?, label: String) {
+        settings.locationUri = uri
+        settings.locationLabel = label
+        locationLabel = label
+    }
+
+    fun startBackup(promptedPassword: String? = null) {
         val parts = selectedPartitions
         if (parts.isEmpty()) return
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -167,7 +182,12 @@ class AppState(private val context: Context) {
         val request = BackupRequest(
             partitions = parts,
             compression = compression,
-            password = if (encrypt && password.isNotBlank()) password else null,
+            password = when {
+                promptedPassword != null -> promptedPassword.ifBlank { null }
+                settings.askPasswordEveryTime -> null
+                settings.hasPassword -> settings.password
+                else -> null
+            },
             profileTitle = profileTitle,
             outputDir = settings.outputDir(context),
             fileName = "prism_${codename}_$stamp.prism",
