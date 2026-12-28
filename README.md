@@ -39,6 +39,8 @@ Reading Apple's Human Interface Guidelines shaped the decisions more than any on
 - **Motion that explains.** The tab indicator springs between destinations; progress moves; nothing else animates for its own sake.
 - **Type with intent.** One family, tight tracking on large sizes, and small caps only for section labels.
 
+Design notes, including the guideline behind each decision: [docs/DESIGN.md](docs/DESIGN.md).
+
 ## Archive format
 
 ```
