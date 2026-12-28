@@ -37,6 +37,7 @@ import dev.lainaux.prism.core.Format
 import dev.lainaux.prism.core.Profiles
 import dev.lainaux.prism.ui.AppState
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.core.systemGray5
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize

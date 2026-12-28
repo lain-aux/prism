@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.lainaux.prism.ui.PrismRoot
-import dev.lainaux.prism.ui.theme.PrismTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -26,9 +25,7 @@ class MainActivity : ComponentActivity() {
         }
         val demo = BuildConfig.DEBUG && intent?.getBooleanExtra("demo", false) == true
         setContent {
-            PrismTheme {
-                PrismRoot(demo = demo)
-            }
+            PrismRoot(demo = demo)
         }
     }
 }
