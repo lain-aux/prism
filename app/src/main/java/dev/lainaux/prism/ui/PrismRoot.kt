@@ -60,10 +60,10 @@ private val navEntries = listOf(
 )
 
 @Composable
-fun PrismRoot() {
+fun PrismRoot(demo: Boolean = false) {
     val context = LocalContext.current
     val state = remember { AppState(context) }
-    LaunchedEffect(Unit) { state.load() }
+    LaunchedEffect(Unit) { if (demo) state.loadDemo() else state.load() }
     val backupState by BackupBus.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
 

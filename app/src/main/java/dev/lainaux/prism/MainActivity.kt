@@ -24,9 +24,10 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        val demo = BuildConfig.DEBUG && intent?.getBooleanExtra("demo", false) == true
         setContent {
             PrismTheme {
-                PrismRoot()
+                PrismRoot(demo = demo)
             }
         }
     }

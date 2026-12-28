@@ -86,6 +86,54 @@ class AppState(private val context: Context) {
         loading = false
     }
 
+
+    /**
+     * Debug-only dataset so the interface can be rendered on a device or an
+     * emulator that has no root. Never reachable from a release build.
+     */
+    fun loadDemo() {
+        device = DeviceInfo(
+            manufacturer = "Xiaomi",
+            model = "POCO C71",
+            codename = "serenity",
+            androidRelease = "17",
+            sdk = 37,
+            slotSuffix = "_a",
+            abi = "arm64-v8a",
+        )
+        rootAvailable = true
+        partitions = demoPartitions
+        loading = false
+        loadError = null
+        selectProfile(Profiles.builtIn.first())
+    }
+
+    private val demoPartitions: List<Partition> = listOf(
+        Partition("boot", "/dev/block/sde12", 100_663_296L),
+        Partition("boot_a", "/dev/block/sde12", 100_663_296L),
+        Partition("boot_b", "/dev/block/sde13", 100_663_296L),
+        Partition("dtbo", "/dev/block/sde18", 8_388_608L),
+        Partition("fsg", "/dev/block/sde24", 3_145_728L),
+        Partition("init_boot", "/dev/block/sde14", 8_388_608L),
+        Partition("md1img", "/dev/block/sde20", 67_108_864L),
+        Partition("metadata", "/dev/block/sde36", 16_777_216L),
+        Partition("misc", "/dev/block/sde6", 1_048_576L),
+        Partition("modem", "/dev/block/sde19", 4_194_304L),
+        Partition("modemst1", "/dev/block/sde25", 2_097_152L),
+        Partition("modemst2", "/dev/block/sde26", 2_097_152L),
+        Partition("nvdata", "/dev/block/sde28", 67_108_864L),
+        Partition("nvram", "/dev/block/sde27", 33_554_432L),
+        Partition("persist", "/dev/block/sde29", 33_554_432L),
+        Partition("prodnv", "/dev/block/sde30", 16_777_216L),
+        Partition("protect1", "/dev/block/sde31", 8_388_608L),
+        Partition("protect2", "/dev/block/sde32", 8_388_608L),
+        Partition("super", "/dev/block/sde33", 4_294_967_296L),
+        Partition("userdata", "/dev/block/sde34", 57_982_664_704L),
+        Partition("vbmeta", "/dev/block/sde16", 65_536L),
+        Partition("vbmeta_system", "/dev/block/sde17", 65_536L),
+        Partition("vendor_boot", "/dev/block/sde15", 100_663_296L),
+    )
+
     fun refreshRecords() {
         records = store.all()
     }
