@@ -50,7 +50,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -cores 4
           script: |
             set -x
             adb wait-for-device
@@ -58,8 +58,8 @@ jobs:
             adb shell settings put global window_animation_scale 0 || true
             adb shell settings put global transition_animation_scale 0 || true
             adb shell settings put global animator_duration_scale 0 || true
-            adb shell wm size 540x1200 || true
-            adb shell wm density 240 || true
+            adb shell wm size 360x800 || true
+            adb shell wm density 160 || true
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant dev.lainaux.prism android.permission.POST_NOTIFICATIONS || true
             adb logcat -c || true
@@ -71,13 +71,13 @@ jobs:
             adb logcat -d > logcat.txt || true
             mkdir -p shots
             adb exec-out screencap -p > shots/01-backup.png || true
-            adb shell input tap 202 1150 || true
+            adb shell input tap 135 770 || true
             sleep 10
             adb exec-out screencap -p > shots/02-partitions.png || true
-            adb shell input tap 337 1150 || true
+            adb shell input tap 225 770 || true
             sleep 10
             adb exec-out screencap -p > shots/03-archives.png || true
-            adb shell input tap 472 1150 || true
+            adb shell input tap 315 770 || true
             sleep 10
             adb exec-out screencap -p > shots/04-settings.png || true
             ls -la shots
