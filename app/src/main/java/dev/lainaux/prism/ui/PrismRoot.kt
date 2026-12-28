@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.lainaux.prism.core.BackupBus
 import dev.lainaux.prism.ui.screens.ArchivesScreen
 import dev.lainaux.prism.ui.screens.BackupScreen
+import dev.lainaux.prism.ui.screens.ImportScreen
 import dev.lainaux.prism.ui.screens.PartitionsScreen
 import dev.lainaux.prism.ui.screens.SettingsScreen
 import kotlinx.coroutines.launch
@@ -41,6 +42,7 @@ private enum class PrismTab(val label: String, val symbol: SfSymbol) {
     Backup("Backup", SfSymbol.SquareStack),
     Partitions("Partitions", SfSymbol.Layers),
     Archives("Archives", SfSymbol.Download),
+    Import("Import", SfSymbol.DownloadFilled),
     Settings("Settings", SfSymbol.Gearshape),
 }
 
@@ -77,7 +79,8 @@ fun PrismRoot(demo: Boolean = false) {
                             subtitle = when (current) {
                                 PrismTab.Backup -> state.device?.let { "${it.manufacturer} ${it.model}" }
                                 PrismTab.Partitions -> "${state.selectedPartitions.size} of ${state.partitions.size} selected"
-                                PrismTab.Archives -> if (state.records.isEmpty()) null else "${state.records.size} archives"
+                                PrismTab.Archives -> if (state.records.isEmpty()) null else "${state.records.size} backups"
+                                PrismTab.Import -> if (state.importEntries.isEmpty()) null else "${state.importEntries.size} images"
                                 PrismTab.Settings -> null
                             },
                         )
@@ -104,7 +107,7 @@ fun PrismRoot(demo: Boolean = false) {
                             backupState = backupState,
                             contentPadding = padding,
                             onOpenPartitions = { tab = 1 },
-                            onOpenSettings = { tab = 3 },
+                            onOpenSettings = { tab = 4 },
                         )
                         PrismTab.Partitions -> PartitionsScreen(
                             state = state,
@@ -115,6 +118,7 @@ fun PrismRoot(demo: Boolean = false) {
                             },
                         )
                         PrismTab.Archives -> ArchivesScreen(state = state, contentPadding = padding)
+                        PrismTab.Import -> ImportScreen(state = state, contentPadding = padding)
                         PrismTab.Settings -> SettingsScreen(state = state, contentPadding = padding)
                     }
                 }

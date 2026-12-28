@@ -11,8 +11,8 @@ android {
         applicationId = "dev.lainaux.prism"
         minSdk = 31
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.3.2"
+        versionCode = 7
+        versionName = "0.4.0"
     }
 
     buildFeatures {
@@ -76,6 +76,11 @@ dependencies {
     // subset (scripts/subset_sfcompose.py) instead.
     implementation(files("libs/glasmio-icons-0.1.7.aar"))
     implementation("io.github.nevodev:sfcompose:0.1.2")
+
+    // Standard containers, pure Java so nothing native is added: XZ for the
+    // bundle, zip-AES for a bundle that carries a password.
+    implementation("org.tukaani:xz:1.10")
+    implementation("net.lingala.zip4j:zip4j:2.11.5")
     implementation("androidx.compose.material:material-icons-extended")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

@@ -44,6 +44,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_ROOT_GRANTED, false)
         set(value) = prefs.edit().putBoolean(KEY_ROOT_GRANTED, value).apply()
 
+    /** Wrap the image set in one file instead of leaving a folder of images. */
+    var bundle: Boolean
+        get() = prefs.getBoolean(KEY_BUNDLE, false)
+        set(value) = prefs.edit().putBoolean(KEY_BUNDLE, value).apply()
+
     var verifyAfterBackup: Boolean
         get() = prefs.getBoolean(KEY_VERIFY, true)
         set(value) = prefs.edit().putBoolean(KEY_VERIFY, value).apply()
@@ -91,6 +96,7 @@ class Settings(context: Context) {
         private const val KEY_LOCATION_LABEL = "location_label"
         private const val KEY_VERIFY = "verify"
         private const val KEY_KEEP_AWAKE = "keep_awake"
+        private const val KEY_BUNDLE = "bundle"
         private const val KEY_ROOT_ASKED = "root_asked"
         private const val KEY_ROOT_GRANTED = "root_granted"
     }

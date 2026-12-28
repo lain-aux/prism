@@ -90,6 +90,10 @@ object Root {
         return ShellResult(code, out, errBuffer.toString())
     }
 
+    /** A running root process that reads its stdin, for writing a device. */
+    fun sink(command: String): Process =
+        ProcessBuilder("su", "-c", command).redirectErrorStream(false).start()
+
     /** A running root process whose stdout is the raw byte stream of a block device. */
     fun stream(command: String): Process =
         ProcessBuilder("su", "-c", command).redirectErrorStream(false).start()

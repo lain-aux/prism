@@ -41,6 +41,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioProgressView
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 
 @Composable
 fun BackupScreen(
@@ -126,6 +127,17 @@ fun BackupScreen(
                                     state.settings.compression = value
                                 },
                                 height = 30.dp,
+                            )
+                        },
+                    )
+                    GlasmioListRow(
+                        title = "One file",
+                        subtitle = "Pack the images into a single .tar.xz, or a .zip when a password is set",
+                        showDisclosure = false,
+                        trailing = {
+                            GlasmioSwitch(
+                                checked = state.bundle,
+                                onCheckedChange = { state.bundle = it; state.settings.bundle = it },
                             )
                         },
                     )

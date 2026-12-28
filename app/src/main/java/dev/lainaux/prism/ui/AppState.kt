@@ -2,6 +2,7 @@ package dev.lainaux.prism.ui
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import dev.lainaux.prism.core.ArchiveIO
@@ -20,6 +21,13 @@ import dev.lainaux.prism.core.RestoreGuard
 import dev.lainaux.prism.core.RestoreNeedsConfirmationException
 import dev.lainaux.prism.core.RestoreRefusedException
 import dev.lainaux.prism.core.ProvenanceReader
+import dev.lainaux.prism.core.ImportSource
+import dev.lainaux.prism.core.ImageManifest
+import dev.lainaux.prism.core.ImageSet
+import dev.lainaux.prism.core.ZipSource
+import dev.lainaux.prism.core.TarXzSource
+import dev.lainaux.prism.core.LegacyArchiveSource
+import dev.lainaux.prism.core.FolderImageSource
 import dev.lainaux.prism.core.Root
 import dev.lainaux.prism.core.RootState
 import dev.lainaux.prism.core.Settings
@@ -59,6 +67,7 @@ class AppState(private val context: Context) {
     var selected by mutableStateOf<Set<String>>(emptySet())
     var profileTitle by mutableStateOf("Custom")
     var compression by mutableStateOf(settings.compression)
+    var bundle by mutableStateOf(settings.bundle)
     var passwordDraft by mutableStateOf(settings.password)
     var locationLabel by mutableStateOf(settings.locationLabel)
 
@@ -253,7 +262,8 @@ class AppState(private val context: Context) {
             },
             profileTitle = profileTitle,
             outputDir = settings.outputDir(context),
-            fileName = "prism_${codename}_$stamp.prism",
+            fileName = "prism_${codename}_$stamp",
+            bundle = bundle,
         )
         BackupService.start(context, request)
         notice = "Backup started"
@@ -383,6 +393,182 @@ class AppState(private val context: Context) {
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             "Download/Prism/${record.fileName}"
+        }
+    }
+
+    // ---- Import: the mirror of the backup flow ----
+
+    var importSource by mutableStateOf<ImportSource?>(null)
+        private set
+    var importManifest by mutableStateOf<ImageManifest?>(null)
+        private set
+    var importEntries by mutableStateOf<List<String>>(emptyList())
+        private set
+    var importSelected by mutableStateOf<Set<String>>(emptySet())
+    var importNeedsPassword by mutableStateOf(false)
+        private set
+    var importMessage by mutableStateOf<String?>(null)
+    var importBusy by mutableStateOf(false)
+        private set
+    var importRefusals by mutableStateOf<List<String>>(emptyList())
+        private set
+    var importWarnings by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    private var importLocalFile: File? = null
+
+    suspend fun openImportFile(uri: Uri, displayName: String?, password: String?) = withContext(Dispatchers.IO) {
+        importBusy = true
+        importMessage = null
+        try {
+            val name = displayName ?: uri.lastPathSegment ?: "file"
+            val dir = File(context.cacheDir, "import").apply { mkdirs() }
+            val local = File(dir, name.substringAfterLast('/').ifBlank { "import.bin" })
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                local.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
+            } ?: throw IOException("That file cannot be read")
+            importLocalFile = local
+            val source = when {
+                local.name.endsWith(".zip", true) -> ZipSource(local, password)
+                local.name.endsWith(".tar.xz", true) || local.name.endsWith(".txz", true) -> TarXzSource(local)
+                else -> LegacyArchiveSource(local, password)
+            }
+            installImport(source)
+        } catch (t: Throwable) {
+            importMessage = t.message ?: "That file cannot be read"
+        } finally {
+            importBusy = false
+        }
+    }
+
+    /** Re-open the same bundle with the password the user typed. */
+    suspend fun retryImportPassword(password: String) = withContext(Dispatchers.IO) {
+        val local = importLocalFile ?: return@withContext
+        importBusy = true
+        try {
+            val source = if (local.name.endsWith(".zip", true)) {
+                ZipSource(local, password)
+            } else {
+                LegacyArchiveSource(local, password)
+            }
+            installImport(source)
+            if (importNeedsPassword) importMessage = "That password did not open the bundle"
+        } catch (t: Throwable) {
+            importMessage = t.message ?: "That password did not open the bundle"
+        } finally {
+            importBusy = false
+        }
+    }
+
+    suspend fun openImportFolder(uri: Uri) = withContext(Dispatchers.IO) {
+        importBusy = true
+        importMessage = null
+        try {
+            installImport(FolderImageSource(context, uri))
+        } catch (t: Throwable) {
+            importMessage = t.message ?: "That folder cannot be read"
+        } finally {
+            importBusy = false
+        }
+    }
+
+    private fun installImport(source: ImportSource) {
+        val manifest = source.manifest()
+        val entries = source.names()
+        if (manifest == null && entries.isEmpty()) {
+            importNeedsPassword = true
+            importSource = source
+            importManifest = null
+            importEntries = emptyList()
+            importSelected = emptySet()
+            return
+        }
+        importSource = source
+        importManifest = manifest
+        importEntries = entries
+        importSelected = entries.toSet()
+        importNeedsPassword = false
+        importRefusals = emptyList()
+        importWarnings = emptyList()
+        importMessage = null
+    }
+
+    fun closeImport() {
+        importLocalFile = null
+        importSource = null
+        importManifest = null
+        importEntries = emptyList()
+        importSelected = emptySet()
+        importNeedsPassword = false
+        importRefusals = emptyList()
+        importWarnings = emptyList()
+        importMessage = null
+    }
+
+    /**
+     * Restores the selected images. The guards are the ones the archive path
+     * already uses, run over the selection rather than the whole set: a mounted
+     * partition is refused outright, a firmware or table mismatch needs a
+     * deliberate second press. Each image's SHA-256 is checked against the
+     * manifest as it streams, and a mismatch stops that entry before the write
+     * is allowed to complete.
+     */
+    suspend fun restoreImport(force: Boolean = false): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = importSource ?: throw IOException("Nothing has been chosen")
+            val manifest = importManifest ?: throw IOException("This set has no manifest")
+            val chosen = importEntries.filter { it in importSelected }
+            require(chosen.isNotEmpty()) { "Nothing is selected" }
+
+            val chosenPartitionNames = manifest.entries.filter { ImageSet.flashName(it.name) in chosen }
+            val header = manifest.toHeader().copy(entries = chosenPartitionNames)
+            val check = RestoreGuard.check(header, ProvenanceReader.current(partitions), partitions)
+            importRefusals = check.refusals
+            importWarnings = check.warnings
+            if (check.refusals.isNotEmpty()) throw RestoreRefusedException(check.refusals)
+            if (check.warnings.isNotEmpty() && !force) {
+                throw RestoreNeedsConfirmationException(check.warnings)
+            }
+
+            var written = 0
+            for (entry in chosenPartitionNames) {
+                val partition = partitions.firstOrNull { it.name == entry.name }
+                    ?: partitions.firstOrNull {
+                        it.name.removeSuffix("_a").removeSuffix("_b") ==
+                            entry.name.removeSuffix("_a").removeSuffix("_b")
+                    }
+                    ?: throw IOException("${entry.name} is not a partition on this device")
+                busyMessage = "Writing ${partition.name}"
+                val digest = MessageDigest.getInstance("SHA-256")
+                val process = Root.sink("dd of=/dev/block/by-name/${partition.name} bs=1M 2>/dev/null")
+                try {
+                    process.outputStream.use { sink ->
+                        source.open(ImageSet.flashName(entry.name)).use { input ->
+                            val buffer = ByteArray(1 shl 20)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                digest.update(buffer, 0, read)
+                                sink.write(buffer, 0, read)
+                            }
+                        }
+                    }
+                    val code = process.waitFor()
+                    if (code != 0) throw IOException("Writing ${partition.name} failed (exit $code)")
+                } finally {
+                    process.destroy()
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (entry.sha256.isNotBlank() && !entry.sha256.equals(actual, ignoreCase = true)) {
+                    throw IOException(
+                        "${partition.name} does not match the manifest (${actual.take(12)} read, " +
+                            "${entry.sha256.take(12)} expected). The image was written; re-flash from a good copy.",
+                    )
+                }
+                written++
+            }
+            busyMessage = null
+            written
         }
     }
 

@@ -20,6 +20,8 @@ data class BackupRequest(
     val profileTitle: String,
     val outputDir: File,
     val fileName: String,
+    /** Wrap the image set in one file: tar.xz, or zip with AES-256 when a password is set. */
+    val bundle: Boolean = false,
 )
 
 data class BackupProgress(
@@ -46,80 +48,71 @@ class BackupEngine(private val appVersion: String) {
         isCancelled: () -> Boolean,
     ): BackupRecord {
         require(request.partitions.isNotEmpty()) { "No partitions selected" }
-        val device = DeviceProbe.read()
-        val provenance = ProvenanceReader.current(request.partitions)
-        val total = request.partitions.sumOf { it.sizeBytes }
-        val encrypted = !request.password.isNullOrEmpty()
-        val header = ArchiveHeader(
-            createdAt = System.currentTimeMillis(),
-            appVersion = appVersion,
-            profile = request.profileTitle,
-            deviceManufacturer = device.manufacturer,
-            deviceModel = device.model,
-            deviceCodename = device.codename,
-            androidRelease = device.androidRelease,
-            compression = request.compression.id,
-            encrypted = encrypted,
-            iterations = ArchiveFormat.ITERATIONS,
-            salt = ArchiveIO.encode(ArchiveIO.newSalt()),
-            nonce = ArchiveIO.encode(ArchiveIO.newNonce()),
-            entries = request.partitions.map { ArchiveEntry(it.name, it.device, it.sizeBytes) },
-            firmware = provenance.fingerprint,
-            tableHash = provenance.tableHash,
-        )
-
-        request.outputDir.mkdirs()
-        val target = File(request.outputDir, request.fileName)
         val started = System.currentTimeMillis()
-        var done = 0L
-        var lastEmit = 0L
-        var current: ArchiveEntry = header.entries.first()
+        val total = request.partitions.sumOf { it.sizeBytes }
 
-        val footer = ArchiveIO.write(
-            target = target,
-            header = header,
-            password = request.password?.toCharArray(),
-            openEntry = { entry ->
-                current = entry
-                openPartition(entry)
-            },
-            onBytes = { delta ->
-                done += delta
-                val now = System.currentTimeMillis()
-                if (now - lastEmit >= 200L || done >= total) {
-                    lastEmit = now
-                    val elapsed = (now - started).coerceAtLeast(1L)
-                    val index = header.entries.indexOfFirst { it.name == current.name }.coerceAtLeast(0)
-                    onProgress(
-                        BackupProgress(
-                            entryIndex = index,
-                            entryCount = header.entries.size,
-                            entryName = current.name,
-                            bytesDone = done,
-                            bytesTotal = total,
-                            bytesPerSecond = (done * 1000L) / elapsed,
-                            elapsedMs = elapsed,
-                        ),
-                    )
-                }
-            },
-            isCancelled = isCancelled,
-        )
+        // Images go into a working folder first. Unbundled, that folder is the
+        // output. Bundled, it is packed into one file and then removed, so a
+        // bundle never costs twice the space.
+        val workDir = if (request.bundle) {
+            File(request.outputDir, ".work-${request.fileName}").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+        } else {
+            File(request.outputDir, request.fileName).apply { mkdirs() }
+        }
+
+        val (manifest, bytes) = try {
+            ImageSetWriter.write(
+                outputDir = workDir,
+                partitions = request.partitions,
+                profile = request.profileTitle,
+                appVersion = appVersion,
+                onProgress = onProgress,
+                isCancelled = isCancelled,
+            )
+        } catch (t: Throwable) {
+            if (request.bundle) workDir.deleteRecursively()
+            throw t
+        }
+
+        val finished: File = if (request.bundle) {
+            val files = workDir.listFiles()?.sortedBy { it.name } ?: emptyList()
+            val target = if (request.password.isNullOrEmpty()) {
+                File(request.outputDir, "${request.fileName}.tar.xz")
+            } else {
+                File(request.outputDir, "${request.fileName}.zip")
+            }
+            if (request.password.isNullOrEmpty()) {
+                Bundles.writeTarXz(workDir, target, files)
+            } else {
+                Bundles.writeZipAes(workDir, target, files, request.password)
+            }
+            workDir.deleteRecursively()
+            target
+        } else {
+            workDir
+        }
 
         return BackupRecord(
-            id = target.name,
-            fileName = target.name,
-            path = target.absolutePath,
-            createdAt = header.createdAt,
-            sizeBytes = target.length(),
-            rawBytes = total,
-            entryCount = footer.entries.size,
-            compression = header.compression,
-            encrypted = encrypted,
+            id = finished.name,
+            fileName = finished.name,
+            path = finished.absolutePath,
+            createdAt = manifest.createdAt,
+            sizeBytes = if (finished.isDirectory) {
+                finished.listFiles()?.sumOf { it.length() } ?: 0L
+            } else {
+                finished.length()
+            },
+            rawBytes = bytes,
+            entryCount = manifest.entries.size,
+            compression = if (request.bundle) "xz" else ArchiveFormat.COMPRESSION_NONE,
+            encrypted = request.bundle && !request.password.isNullOrEmpty(),
             profile = request.profileTitle,
-            deviceModel = device.model,
-            deviceCodename = device.codename,
-            durationMs = footer.durationMs,
+            deviceModel = manifest.deviceModel,
+            deviceCodename = manifest.deviceCodename,
+            durationMs = System.currentTimeMillis() - started,
             verified = null,
         )
     }
