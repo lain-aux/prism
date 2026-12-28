@@ -35,10 +35,27 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Assemble
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug assembleRelease
+
+      - name: Size breakdown
+        run: |
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            [ -f "$apk" ] || continue
+            echo "=== $apk $(stat -c%s "$apk") bytes ($(du -h "$apk" | cut -f1))"
+            unzip -v "$apk" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {c=$3; n=$8; split(n,p,"/"); cat=(p[2]==""?"(root)":p[1]); sz[cat]+=c; tot+=c} END{for(x in sz) printf "  %-18s %7.2f MB
+", x, sz[x]/1048576; printf "  %-18s %7.2f MB\n","TOTAL",tot/1048576}' | sort -k2 -nr
+            echo "  -- largest entries"
+            unzip -v "$apk" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {printf "  %7.2f MB  %s\n", $3/1048576, $8}' | sort -nr | head -12
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: prism-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
